@@ -5,11 +5,13 @@ import dev.emi.trinkets.api.TrinketsApi;
 import net.fabricmc.fabric.api.transfer.v1.context.ContainerItemContext;
 import net.fabricmc.fabric.api.transfer.v1.item.PlayerInventoryStorage;
 import net.fabricmc.fabric.api.transfer.v1.item.base.SingleStackStorage;
+import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
 import net.minecraft.util.Pair;
 import org.spongepowered.asm.mixin.Mixin;
+import org.spongepowered.asm.mixin.Unique;
 import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.ModifyVariable;
@@ -22,10 +24,39 @@ public abstract class JetpackExtrasMixin {
 
     @ModifyVariable(method = "handleFallDamage", at = @At("HEAD"), argsOnly = true, ordinal = 1)
     private float jetpackfix$reduceFallDamage(float damageMultiplier) {
-        if ((Object) this instanceof PlayerEntity) {
+        if ((Object) this instanceof PlayerEntity player && jetpackfix$hasActiveJetpack(player)) {
             return damageMultiplier * 0.35f;
         }
         return damageMultiplier;
+    }
+
+    @Unique
+    private boolean jetpackfix$hasActiveJetpack(PlayerEntity player) {
+        if (jetpackfix$isJetpackActive(player.getEquippedStack(EquipmentSlot.CHEST))) {
+            return true;
+        }
+
+        return TrinketsApi.getTrinketComponent(player).map(component -> {
+            for (Pair<SlotReference, ItemStack> pair : component.getAllEquipped()) {
+                if (jetpackfix$isJetpackActive(pair.getRight())) {
+                    return true;
+                }
+            }
+            return false;
+        }).orElse(false);
+    }
+
+    @Unique
+    private boolean jetpackfix$isJetpackActive(ItemStack stack) {
+        if (stack.isEmpty() || !stack.getItem().toString().toLowerCase().contains("jetpack") || !stack.hasNbt()) {
+            return false;
+        }
+        var nbt = stack.getNbt();
+        if (nbt.contains("Engine")) return nbt.getBoolean("Engine");
+        if (nbt.contains("isActive")) return nbt.getBoolean("isActive");
+        if (nbt.contains("active")) return nbt.getBoolean("active");
+        if (nbt.contains("enabled")) return nbt.getBoolean("enabled");
+        return false;
     }
 
     @Inject(method = "tick", at = @At("TAIL"))
@@ -58,7 +89,9 @@ public abstract class JetpackExtrasMixin {
                 PlayerInventoryStorage invStorage = PlayerInventoryStorage.of(player);
                 for (int i = 0; i < player.getInventory().size(); i++) {
                     ItemStack invStack = player.getInventory().getStack(i);
-                    if (invStack.isEmpty() || !invStack.hasNbt() || !invStack.getNbt().getBoolean("isActive")) {
+                    boolean isOrbpack = invStack.getItem().toString().contains("orbpack");
+                    boolean isActive = invStack.hasNbt() && invStack.getNbt().getBoolean("isActive");
+                    if (invStack.isEmpty() || (!isActive && !isOrbpack)) {
                         continue;
                     }
 
