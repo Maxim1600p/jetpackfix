@@ -9,6 +9,7 @@ import net.minecraft.entity.EquipmentSlot;
 import net.minecraft.entity.LivingEntity;
 import net.minecraft.entity.player.PlayerEntity;
 import net.minecraft.item.ItemStack;
+import net.minecraft.registry.Registries;
 import net.minecraft.util.Pair;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Unique;
@@ -48,15 +49,15 @@ public abstract class JetpackExtrasMixin {
 
     @Unique
     private boolean jetpackfix$isJetpackActive(ItemStack stack) {
-        if (stack.isEmpty() || !stack.getItem().toString().toLowerCase().contains("jetpack") || !stack.hasNbt()) {
+        if (stack.isEmpty() || !stack.hasNbt()) {
+            return false;
+        }
+        String id = Registries.ITEM.getId(stack.getItem()).toString().toLowerCase();
+        if (!id.contains("jetpack")) {
             return false;
         }
         var nbt = stack.getNbt();
-        if (nbt.contains("Engine")) return nbt.getBoolean("Engine");
-        if (nbt.contains("isActive")) return nbt.getBoolean("isActive");
-        if (nbt.contains("active")) return nbt.getBoolean("active");
-        if (nbt.contains("enabled")) return nbt.getBoolean("enabled");
-        return false;
+        return nbt.getBoolean("Engine") || nbt.getBoolean("isActive") || nbt.getBoolean("active") || nbt.getBoolean("enabled");
     }
 
     @Inject(method = "tick", at = @At("TAIL"))
@@ -89,7 +90,8 @@ public abstract class JetpackExtrasMixin {
                 PlayerInventoryStorage invStorage = PlayerInventoryStorage.of(player);
                 for (int i = 0; i < player.getInventory().size(); i++) {
                     ItemStack invStack = player.getInventory().getStack(i);
-                    boolean isOrbpack = invStack.getItem().toString().contains("orbpack");
+                    String invId = Registries.ITEM.getId(invStack.getItem()).toString().toLowerCase();
+                    boolean isOrbpack = invId.contains("orbpack");
                     boolean isActive = invStack.hasNbt() && invStack.getNbt().getBoolean("isActive");
                     if (invStack.isEmpty() || (!isActive && !isOrbpack)) {
                         continue;
